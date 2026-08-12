@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Downloader</title>
+<style>
+  :root{
+    --bg:#f3f2ef; --card:#fff; --ink:#1d2226; --muted:#666;
+    --accent:#0a66c2; --accent-dark:#004182; --line:#e0dfdc; --ok:#0a8754; --err:#b42318;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 16px;background:var(--bg);color:var(--ink);
+       font:15px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+  .ver{color:var(--ok);font-weight:600}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+  .chip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:12px;
+        background:#e8e8e6;color:#555;border:1px solid transparent;transition:.15s}
+  .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+        padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  input[type=url]{width:100%;padding:11px 12px;border:1px solid #a8a8a8;border-radius:6px;
+        font-size:15px;font-family:inherit}
+  input[type=url]:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+  .row{display:flex;gap:10px;margin-top:12px;align-items:center;flex-wrap:wrap}
+  button{background:var(--accent);color:#fff;border:0;border-radius:24px;padding:11px 22px;
+        font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+  button:hover:not(:disabled){background:var(--accent-dark)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .check{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);cursor:pointer}
+  .check input{margin:0}
+  select{padding:7px 10px;border:1px solid #a8a8a8;border-radius:6px;font-family:inherit;font-size:14px}
+  .hidden{display:none}
+  .meta{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}
+  .meta img{width:120px;border-radius:6px;background:#ddd;flex-shrink:0}
+  .meta h2{font-size:16px;margin:0 0 4px;line-height:1.35}
+  .meta p{margin:0;font-size:13px;color:var(--muted)}
+  .qual{border:1px solid var(--line);border-radius:8px;padding:2px 0;margin:14px 0}
+  .qual label{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:0;
+        font-weight:400;font-size:14px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .qual label:last-child{border-bottom:0}
+  .qual label:hover{background:#f7f7f7}
+  .qual .sz{margin-left:auto;color:var(--muted);font-size:12px}
+  .bar{height:8px;background:#e6e6e6;border-radius:5px;overflow:hidden;margin:10px 0 6px}
+  .bar div{height:100%;width:0;background:var(--accent);transition:width .25s}
+  .status{font-size:13px;color:var(--muted)}
+  .msg{padding:11px 13px;border-radius:8px;font-size:14px;margin-top:12px}
+  .msg.err{background:#fdecea;color:var(--err);border:1px solid #f5c6c2}
+  .msg.ok{background:#e7f5ee;color:var(--ok);border:1px solid #b9e2cd}
+  .note{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.5}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid #fff6;
+        border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Video Downloader</h1>
+  <p class="sub">Lipeste linkul, alege calitatea, descarca.
+     <span class="ver">v{{ version }}</span></p>
+
+  <div class="chips" id="chips">
+    {% for p in platforms %}<span class="chip" data-id="{{ p.id }}">{{ p.name }}</span>{% endfor %}
+  </div>
+
+  <div class="card">
+    <label for="url">Linkul video-ului</label>
+    <input type="url" id="url" autocomplete="off"
+           placeholder="linkedin.com/posts/... · facebook.com/reel/... · instagram.com/reel/... · tiktok.com/@.../video/...">
+    <div class="row">
+      <button id="btn-search">Cauta video-ul</button>
+      <label class="check">
+        <input type="checkbox" id="cookies-on">
+        Foloseste cookie-urile din
+      </label>
+      <select id="browser" disabled>
+        <option value="chrome">Chrome</option>
+        <option value="edge">Edge</option>
+        <option value="firefox">Firefox</option>
+        <option value="brave">Brave</option>
+      </select>
+    </div>
+    <div class="note" id="hint">
+      Bifeaza optiunea cu cookie-uri doar daca video-ul e vizibil numai dupa
+      autentificare. Inchide browserul respectiv inainte, altfel nu poate citi cookie-urile.
+    </div>
+    <div id="err-search"></div>
+  </div>
+
+  <div class="card hidden" id="result">
+    <div class="meta">
+      <img id="thumb" alt="" class="hidden">
+      <div>
+        <h2 id="title"></h2>
+        <p id="uploader"></p>
+      </div>
+    </div>
+
+    <label>Calitate</label>
+    <div class="qual" id="formats"></div>
+
+    <button id="btn-download">Descarca</button>
+
+    <div id="progress" class="hidden">
+      <div class="bar"><div id="bar-fill"></div></div>
+      <div class="status" id="status-txt"></div>
+    </div>
+    <div id="msg-download"></div>
+  </div>
+
+  {% if not ffmpeg %}
+  <div class="msg err">
+    ffmpeg nu e instalat. Descarcarile simple merg, dar la rezolutiile mari unde
+    video-ul si sunetul sunt tinute separat nu le pot imbina. Instaleaza-l cu:
+    <code>winget install Gyan.FFmpeg</code>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const PLATFORMS = {{ platforms|tojson }};
+const DEFAULT_HINT = $('hint').textContent.trim();
+let current = null;
+let poll = null;
+
+// detectare platforma dupa host, ca sa se potriveasca cu ce accepta serverul
+const HOST_RE = {
+  linkedin:  /^(?:[a-z0-9-]+\.)*linkedin\.com$|^lnkd\.in$/i,
+  facebook:  /^(?:www\.|m\.|web\.|mbasic\.)?facebook\.com$|^fb\.com$|^fb\.watch$/i,
+  instagram: /^(?:www\.)?instagram\.com$|^instagr\.am$/i,
+  tiktok:    /^(?:www\.|m\.)?tiktok\.com$|^(?:vm|vt)\.tiktok\.com$/i,
+};
+
+function detect(url){
+  let host;
+  try { host = new URL(url.trim()).hostname; } catch(e){ return null; }
+  return Object.keys(HOST_RE).find(id => HOST_RE[id].test(host)) || null;
+}
+
+function paintChips(){
+  const id = detect($('url').value);
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.id === id));
+  const p = PLATFORMS.find(p => p.id === id);
+  $('hint').textContent = p ? p.hint + ' ' + DEFAULT_HINT : DEFAULT_HINT;
+}
+
+$('url').addEventListener('input', paintChips);
+$('cookies-on').addEventListener('change', e => { $('browser').disabled = !e.target.checked; });
+
+const cookiesValue = () => $('cookies-on').checked ? $('browser').value : null;
+
+function showMsg(container, text, kind){
+  $(container).innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : '';
+}
+
+function fmtDuration(s){
+  if(!s) return '';
+  const m = Math.floor(s/60), r = Math.round(s%60);
+  return `${m}:${String(r).padStart(2,'0')}`;
+}
+
+$('btn-search').addEventListener('click', async () => {
+  const url = $('url').value.trim();
+  showMsg('err-search',''); showMsg('msg-download','');
+  $('result').classList.add('hidden');
+  if(!url){ showMsg('err-search','Pune un link intai.','err'); return; }
+
+  const btn = $('btn-search');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span>Caut...';
+
+  try{
+    const r = await fetch('/api/formats', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ url, cookies: cookiesValue() })
+    });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error || 'Eroare necunoscuta.');
+
+    current = { url: d.resolved_url || url, cookies: cookiesValue(), title: d.title };
+    $('title').textContent = d.title;
+    $('uploader').textContent = [d.platform, d.uploader, fmtDuration(d.duration)]
+                                 .filter(Boolean).join(' · ');
+    if(d.thumbnail){ $('thumb').src = d.thumbnail; $('thumb').classList.remove('hidden'); }
+    else $('thumb').classList.add('hidden');
+
+    $('formats').innerHTML = d.formats.map((f,i) => `
+      <label>
+        <input type="radio" name="fmt" value="${i}" ${i===0?'checked':''}>
+        <span>${f.label} · ${f.ext}${f.needs_audio ? ' <em style="color:#666;font-style:normal">(video separat de audio)</em>' : ''}</span>
+        <span class="sz">${f.size || ''}</span>
+      </label>`).join('');
+    $('formats').dataset.json = JSON.stringify(d.formats);
+    $('result').classList.remove('hidden');
+  }catch(e){
+    showMsg('err-search', e.message, 'err');
+  }finally{
+    btn.disabled = false;
+    btn.textContent = 'Cauta video-ul';
+  }
+});
+
+$('btn-download').addEventListener('click', async () => {
+  if(!current) return;
+  const formats = JSON.parse($('formats').dataset.json);
+  const f = formats[document.querySelector('input[name=fmt]:checked').value];
+
+  showMsg('msg-download','');
+  $('btn-download').disabled = true;
+  $('progress').classList.remove('hidden');
+  $('bar-fill').style.width = '0%';
+  $('status-txt').textContent = 'Pornesc descarcarea...';
+
+  try{
+    const r = await fetch('/api/download', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        url: current.url, cookies: current.cookies, title: current.title,
+        format_id: f.format_id, needs_audio: f.needs_audio
+      })
+    });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error || 'Nu am putut porni descarcarea.');
+    watch(d.job_id);
+  }catch(e){
+    showMsg('msg-download', e.message, 'err');
+    $('btn-download').disabled = false;
+    $('progress').classList.add('hidden');
+  }
+});
+
+function watch(jobId){
+  clearInterval(poll);
+  poll = setInterval(async () => {
+    try{
+      const r = await fetch('/api/progress/' + jobId);
+      const j = await r.json();
+      if(!r.ok) throw new Error(j.error);
+
+      if(j.status === 'downloading'){
+        $('bar-fill').style.width = j.percent + '%';
+        $('status-txt').textContent =
+          `${j.percent}%` + (j.speed ? ` · ${j.speed}` : '') + (j.eta ? ` · mai sunt ${j.eta}` : '');
+      } else if(j.status === 'processing'){
+        $('bar-fill').style.width = '100%';
+        $('status-txt').textContent = 'Procesez fisierul...';
+      } else if(j.status === 'done'){
+        clearInterval(poll);
+        $('bar-fill').style.width = '100%';
+        $('status-txt').textContent = 'Gata.';
+        showMsg('msg-download','Descarcarea a pornit in browser. Verifica folderul Downloads.','ok');
+        $('btn-download').disabled = false;
+        window.location = '/api/file/' + jobId;
+      } else if(j.status === 'error'){
+        clearInterval(poll);
+        $('progress').classList.add('hidden');
+        showMsg('msg-download', j.error || 'Descarcarea a esuat.', 'err');
+        $('btn-download').disabled = false;
+      }
+    }catch(e){
+      clearInterval(poll);
+      showMsg('msg-download', e.message, 'err');
+      $('btn-download').disabled = false;
+    }
+  }, 600);
+}
+
+$('url').addEventListener('keydown', e => { if(e.key === 'Enter') $('btn-search').click(); });
+paintChips();
+</script>
+</body>
+</html>
